@@ -42,7 +42,7 @@ node .work/edge-check.js
 - 用户正在试用 v5，等待验收反馈。
 - 美术设计尚未开始。
 - Gemini 和真实邮箱接入尚未验证。
-- GitHub 私有仓库 `https://github.com/lxl04113-source/-.git` 尚未推送。由用户登录 GitHub 后自行推送。
+- GitHub 私有仓库 `https://github.com/lxl04113-source/-.git` 已于 2026-11-25 首次推送，`main` 跟踪 `origin/main`。Codeg 注入的凭据插件会卡住推送，改用 `.work/push-to-github.bat`（绕开该插件，走 Git 自带凭据管理器）。
 
 ## 版本管理与协作
 
