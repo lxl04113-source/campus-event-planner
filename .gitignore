@@ -1,0 +1,18 @@
+# 原始素材和本机旧版本
+/参考资料/真实素材_原件/
+*.eml
+*.mp4
+/archive/
+
+# 本机验证产物
+/.work/素材解析/
+/.work/视频帧/
+/.work/edge-test-*
+/.work/screenshots/
+/.work/desktop-review-sheet.png
+/.work/mobile-review-sheet.png
+
+# 系统杂项
+Thumbs.db
+desktop.ini
+.DS_Store
