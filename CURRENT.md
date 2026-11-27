@@ -30,7 +30,7 @@ node .work/edge-check.js
 python -X utf8 -B .work/generate-mail-html.py --check
 ```
 
-既有单元测试 38 项、邮件单元测试 6 项及 Edge 回归 23 项全部通过，3 封邮件副本和 5 张内嵌图核验通过。导入用例使用合成邮件。[截图目录](.work/screenshots)
+既有单元测试 38 项、邮件单元测试 7 项及 Edge 回归 23 项全部通过。导入回归新增正文开头只写开始时间、后文日期和时间栏给出完整时段的合成用例。[截图目录](.work/screenshots)
 
 Edge 回归需要本机 Microsoft Edge 和支持内置 WebSocket 的 Node.js。完整回归读取本地 `archive/2026-11-24_v4交互修正版/` 验证 v4 迁移，验收截图写入 `.work/screenshots/`。
 

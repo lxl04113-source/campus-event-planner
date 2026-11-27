@@ -290,8 +290,31 @@
             r.field_sources.event_end = timeLine.text;
           }
         } else {
-          r.field_hints.event_end = { date: (endDate || startDate).key };
-          addIssue(r, 'event_end', 'end_missing', '邮件只写了开始时间，没有结束时间。没有结束时间就无法完整判断是否与课程冲突。');
+          // 通知开头可能只提开始时间，后面的日期和时间字段才给出完整时段。
+          var endings = new Map();
+          if (!multiDay && timeLine.times.length === 1) {
+            lines.forEach(function (dateLine, index) {
+              var slot = lines[index + 1];
+              if (!/^(?:date|日期)\s*[:：]/i.test(dateLine.text) || dateLine.dates.length !== 1 ||
+                  dateLine.dates[0].key !== startDate.key || dateLine.dates[0].ambiguous ||
+                  dateLine.weekdays.some(function (weekday) { return weekday !== T.weekdayOfKey(startDate.key); }) ||
+                  !slot || !/^(?:time|时间|時間)\s*[:：]/i.test(slot.text) || slot.tbc ||
+                  slot.dates.length || slot.times.length !== 2 || slot.ranges.length !== 1) return;
+              var range = slot.ranges[0];
+              if (range.start.h !== st.h || range.start.m !== st.m) return;
+              var end = T.makeIso(startDate.y, startDate.m, startDate.d, range.end.h, range.end.m);
+              if (T.toMs(end) > T.toMs(r.event_start)) endings.set(end, [dateLine, slot]);
+            });
+          }
+          if (endings.size === 1) {
+            var matched = endings.entries().next().value;
+            r.event_end = matched[0];
+            r.field_sources.event_end = matched[1].map(function (field) { return field.text; }).join(' / ');
+            excerpt.push.apply(excerpt, matched[1]);
+          } else {
+            r.field_hints.event_end = { date: (endDate || startDate).key };
+            addIssue(r, 'event_end', 'end_missing', '未找到与开始时间相符的唯一结束时间，请按原文确认。');
+          }
         }
         if (timeLine.times.length > 2 && !rg) {
           addIssue(r, 'event_start', 'multiple_times', '同一段文字中有多个时间，系统暂取第一个，请核对。');

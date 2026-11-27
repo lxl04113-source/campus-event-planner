@@ -22,6 +22,18 @@ test('dated assignment reminders separate submission from attendance in both lan
   }
   assert.equal((await decode('assignmentMissing')).category,'review');
 });
+test('a matching date and time block supplies the end omitted from the opening paragraph',async()=>{
+  const read = async (date,slot,extra='') => M.decode(Buffer.from(mail.email('Campus briefing invitation',
+    'Our briefing session will be held today (27 Nov 2026). Join us at 2:00 pm!\n\n'+
+    'Date\n'+date+'\nTime\n'+slot+'\n'+extra)),'2026-11-24T20:30:00+08:00');
+  const date = '27 November 2026 (Friday)';
+  const result = await read(date,'2:00 pm – 3:00 pm');
+  assert.equal(result.session.event_start,'2026-11-27T14:00:00+08:00');
+  assert.equal(result.session.event_end,'2026-11-27T15:00:00+08:00');
+  assert.equal((await read('28 November 2026','2:00 pm – 3:00 pm')).session.event_end,null);
+  assert.equal((await read(date,'4:00 pm – 5:00 pm')).session.event_end,null);
+  assert.equal((await read(date,'2:00 pm – 3:00 pm','Date\n'+date+'\nTime\n2:00 pm – 4:00 pm')).session.event_end,null);
+});
 test('rescheduling uses explicitly new fields, and cancellation has its own action',async()=>{
   const changed = await decode('move');
   assert.equal(changed.category,'update');
