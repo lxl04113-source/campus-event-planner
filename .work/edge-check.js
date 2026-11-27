@@ -333,6 +333,13 @@ async function main() {
     assert.equal(await count('.block.event'),n);
   }
   await see('SCG 6041');
+  await click('.block.course');
+  await modalText('每周重复');
+  assert.ok(await evaluate('document.querySelector("#panel").innerText.includes("08:30–11:20")'));
+  assert.ok(!(await evaluate('document.querySelector("#panel").innerText.includes("当日时间轴")')));
+  await shot('v5-course-detail');
+  await press('back');
+  await closed();
   await absent('SCG 6043');
   await see('B4-LP-01 / N-1/F-04');
   assert.deepEqual(await evaluate('[...document.querySelectorAll(".status-label")].map(item=>item.textContent)'),['待处理','已安排']);

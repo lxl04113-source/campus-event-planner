@@ -328,18 +328,6 @@
     window.setTimeout(()=>URL.revokeObjectURL(url),60000);
     return url;
   }
-  function mini(date, selectedId) {
-    const timed = items(date).filter(item=>item.event_start);
-    return '<h2>当日时间轴</h2><small>00:00　　06:00　　12:00　　18:00　　24:00</small><div class="mini" role="img" aria-label="'+
-      esc(timed.map(item=>item.title+' '+T.formatTime(item.event_start)).join('；') || '当天无定时日程')+'">'+
-      timed.map((item,i)=>{
-        const start = Math.max(0,(T.toMs(item.event_start)-K.midnight(date))/60000);
-        const end = item.event_end ? Math.min(1440,(T.toMs(item.event_end)-K.midnight(date))/60000) : start+15;
-        const active = itemValue(item)===selectedId;
-        return '<i title="'+esc(item.title+' '+T.formatTime(item.event_start))+'" aria-current="'+active+'" style="left:'+
-          start/14.4+'%;width:'+Math.max(0.15,(end-start)/14.4)+'%;top:'+(5+(i%4)*17)+'px"></i>';
-      }).join('')+'</div>';
-  }
   function detail(view, mail) {
     const selected = /^\d+$/.test(view.part) ? mail.sessions[Number(view.part)] : null;
     const joined = L.isJoined(mail);
@@ -539,8 +527,7 @@
       title = [course.code,course.title].filter(Boolean).join(' ');
       const entry = items(day).find(item=>item.kind==='course' && itemValue(item)===view.id+'|'+view.part);
       body = '<p>课程</p><p>'+esc(entry?span(entry):T.WD_ZH[m.weekday]+' '+m.start_time+'–'+m.end_time)+
-        '</p><p>每周重复 · '+long(m.from)+'至'+long(m.through)+'</p>'+(m.location?'<p>地点：'+esc(m.location)+'</p>':'')+
-        mini(day,view.id+'|'+view.part);
+        '</p><p>每周重复 · '+long(m.from)+'至'+long(m.through)+'</p>'+(m.location?'<p>地点：'+esc(m.location)+'</p>':'');
     } else if (view.kind==='poster') {
       title = posterNames[view.file];
       body = poster(view.file);
