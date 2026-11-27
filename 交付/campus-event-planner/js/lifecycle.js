@@ -82,6 +82,7 @@
   function end(entry) {
     if (entry.application_date) return operation(entry).due;
     const session = entry.sessions[0];
+    if (session.deadline_at) return T.toMs(session.deadline_at);
     if (session.event_end) return T.toMs(session.event_end);
     if (session.date && !session.event_start) return K.dayEnd(session.date);
     return Infinity;

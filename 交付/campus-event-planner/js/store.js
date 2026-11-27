@@ -69,7 +69,10 @@
           (Array.isArray(entry[field]) && entry[field].every(item=>typeof item==='string'))) &&
         (period==null || (object(period) && date(period.from) && date(period.through) && period.from<=period.through)) &&
         entry.sessions.every(session=>
-          object(session) && (session.event_start ? T.isValidIso(session.event_start) &&
+          object(session) && (session.deadline==null || typeof session.deadline==='boolean') &&
+          (!session.deadline_at || (session.deadline && T.isValidIso(session.deadline_at) &&
+            T.dateKey(session.deadline_at)===session.date)) &&
+          (session.event_start ? !session.deadline && T.isValidIso(session.event_start) &&
             (!session.event_end || (T.isValidIso(session.event_end) && T.toMs(session.event_start)<T.toMs(session.event_end))) :
             date(session.date))) &&
         ['registration_start','registration_deadline'].every(field=>!entry[field] || T.isValidIso(entry[field])) &&

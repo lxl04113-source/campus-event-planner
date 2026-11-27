@@ -1,0 +1,57 @@
+'use strict';
+const assert = require('node:assert/strict');
+const {test} = require('node:test');
+const M = require('../js/local-mail');
+const mail = require('./fixtures/local-mail');
+const decode = name => M.decode(Buffer.from(mail[name]),'2026-11-24T20:30:00+08:00');
+
+test('split seminar labels yield a timed event and an independent date-only registration cutoff',async()=>{
+  const draft = await decode('seminar');
+  assert.equal(draft.category,'optional');
+  assert.equal(draft.session.event_start,'2026-12-14T10:00:00+08:00');
+  assert.equal(draft.session.event_end,'2026-12-14T11:00:00+08:00');
+  assert.equal(draft.registration.date,'2026-12-11');
+  assert.equal(draft.registration.time,'');
+  assert.equal(draft.registration.url,'https://example.invalid/register');
+});
+test('dated assignment reminders separate submission from attendance in both languages',async()=>{
+  for (const [name,date,time] of [['assignment','2026-12-15','17:30'],['assignmentZh','2026-12-16','']]) {
+    const draft = await decode(name);
+    assert.equal(draft.category,'required');
+    assert.deepEqual(draft.deadline,{date,time});
+  }
+  assert.equal((await decode('assignmentMissing')).category,'review');
+});
+test('rescheduling uses explicitly new fields, and cancellation has its own action',async()=>{
+  const changed = await decode('move');
+  assert.equal(changed.category,'update');
+  assert.equal(changed.update,'reschedule');
+  assert.equal(changed.session.event_start,'2026-12-17T14:00:00+08:00');
+  assert.equal(changed.session.event_end,'2026-12-17T15:00:00+08:00');
+  assert.equal((await decode('cancel')).update,'cancel');
+});
+test('venue, deadline and registration updates remain separate from event-date changes',async()=>{
+  const venue = await decode('venue');
+  assert.equal(venue.update,'venue');
+  assert.equal(venue.location,'Room B2-13');
+  const extended = await decode('extended');
+  assert.equal(extended.update,'cutoff');
+  assert.deepEqual(extended.deadline,{date:'2026-12-18',time:''});
+  assert.equal((await decode('registered')).update,'registered');
+  const application = await decode('application');
+  assert.equal(application.category,'optional');
+  assert.equal(application.kind,'deadline');
+  assert.deepEqual(application.deadline,{date:'2026-12-20',time:''});
+});
+test('bulletins and recaps are reference, and sensitive subjects are kept for manual review',async()=>{
+  assert.equal((await decode('news')).category,'reference');
+  assert.equal((await decode('photoNotice')).category,'reference');
+  const draft = await decode('sensitive');
+  assert.equal(draft.category,'review');
+  assert.equal(draft.sensitive,true);
+  assert.ok(!JSON.stringify(draft).includes('12345678'));
+});
+test('invalid and oversized files are rejected',async()=>{
+  await assert.rejects(M.decode(Buffer.from('not a message'),'2026-11-24T20:30:00+08:00'));
+  await assert.rejects(M.decode(Buffer.alloc(M.MAX_BYTES+1),'2026-11-24T20:30:00+08:00'));
+});

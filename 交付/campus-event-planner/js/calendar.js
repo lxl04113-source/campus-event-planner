@@ -4,7 +4,7 @@
   const C = root.CEP?.conflict || require('./conflict');
   const midnight = day => T.toMs(T.keyTimeToIso(day,'00:00'));
   const dayEnd = day => midnight(T.addDays(day,1));
-  const timeOf = item => item.event_start ? T.toMs(item.event_start) : midnight(item.date);
+  const timeOf = item => item.deadline_at || item.event_start ? T.toMs(item.deadline_at || item.event_start) : midnight(item.date);
   const minutes = iso => { const p = T.hkParts(iso); return p.hh * 60 + p.mm; };
   const flatten = courses => courses.flatMap(course => (course.meetings || [course]).map((meeting, index) => ({
     ...course, ...meeting, title:[course.code,course.title].filter(Boolean).join(' '), meetingIndex:index
@@ -58,7 +58,8 @@
         const date = item.date || T.dateKey(item.event_start);
         if (sessionOnDay(item,day)) {
           result.push({...item, date, title:mail.title, location:mail.location, kind:item.event_start ? 'event' : 'allday',
-            mailId:mail.id, status:mail.status, index, conflict:conflict(item,courses)});
+            mailId:mail.id, status:mail.status, index, label:item.deadline?'截止':undefined, iso:item.deadline_at,
+            conflict:conflict(item,courses)});
         }
       }
       for (const item of milestones(mail).filter(item => item.date === day)) {

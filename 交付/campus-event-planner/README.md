@@ -8,6 +8,8 @@
 
 首次打开 v5 时，浏览器里可识别的旧版课程、活动和操作记录会迁移。旧资料无法迁移时，载入初始演示资料。
 
+要试本地邮件，从「设置 → 本地邮件 → 导入 .eml」选单封邮件。在「确认邮件分类」核对分类、活动日期和报名截止，再确认。作业可以保留为截止提醒。更新已有日程时，选中对应项目后再确认。
+
 - [测试者使用说明](docs/测试者使用说明.md)
 - [隐私和数据处理](docs/隐私和数据处理.md)
 - [邮件分析输出格式](docs/邮件分析输出格式.md)
@@ -16,4 +18,4 @@
 - [Gemini 可选配置](docs/Gemini可选配置.md)
 - [开源组件和许可证](docs/开源组件和许可证.md)
 
-在项目根目录执行 `node '交付/campus-event-planner/tests/run-tests.js'` 和 `node .work/edge-check.js`。
+在项目根目录执行 `node '交付/campus-event-planner/tests/run-tests.js'`、`node --test '交付/campus-event-planner/tests/local-mail.test.js'` 和 `node .work/edge-check.js`。

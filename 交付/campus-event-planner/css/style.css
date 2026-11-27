@@ -82,6 +82,11 @@ fieldset .row { justify-content: flex-start; }
 .session-group label, form .select-all { display: flex; align-items: center; gap: .45rem; white-space: nowrap; }
 .card:has([data-form=sessions]) .posters img { max-height: 5rem; }
 form input[type=checkbox] { width: auto; flex: none; }
+[data-form=eml-review] [hidden] { display: none; }
+[data-form=eml-review] .eml-checkbox { display: flex; align-items: center; gap: .45rem; }
+[data-form=eml-review] .eml-time-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 .65rem; }
+[data-form=eml-review] .eml-time-fields input { min-width: 0; }
+[data-form=eml-review] .eml-actions { justify-content: flex-end; flex-wrap: wrap; }
 .timetable-panel { width: min(100% - 12px, 1240px); }
 .timetable-source { justify-content: start; align-items: start; }
 .timetable-source > div { min-width: 0; }

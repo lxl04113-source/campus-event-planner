@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const {time:T,data:D,calendar:K,lifecycle:L,parser:P,schema:S,gemini:G,store:Store} = CEP;
+  const {time:T,data:D,calendar:K,lifecycle:L,parser:P,schema:S,gemini:G,store:Store,localMail:M} = CEP;
   const {STATUS,LABELS} = L;
   const app = document.querySelector('#app');
   const panel = document.querySelector('#panel');
@@ -94,8 +94,8 @@
     for (let date = start; date < next || T.weekdayOfKey(date) !== 0; date = T.addDays(date,1)) {
       const visible = items(date).filter(item=>!isEnded(item));
       const course = visible.some(item=>item.kind==='course');
-      const activity = visible.some(item=>item.kind!=='course' && !item.key);
-      const deadline = visible.some(item=>['register','apply'].includes(item.key));
+      const activity = visible.some(item=>item.kind!=='course' && !item.key && !item.deadline);
+      const deadline = visible.some(item=>item.deadline || ['register','apply'].includes(item.key));
       const marks = wide ? (activity?'●':'')+(deadline?'▲':'') : '<i></i>'.repeat(Math.min(visible.length,4));
       const description = wide ? (activity?'，有活动':'')+(deadline?'，有截止项':'') : '，'+visible.length+'项日程';
       cells.push(action('day','<b>'+Number(date.slice(-2))+'</b><span aria-hidden="true">'+marks+'</span>',
@@ -113,6 +113,7 @@
   function scheduleTime({entry,entries,startsAt}) {
     const session = entry.sessions[0];
     if (!session) return '';
+    if (session.deadline) return '截止：'+preciseTime(session.deadline_at,session.date);
     if (entries.length===1) return span(session)+(session.event_start?'':' · 时间待定');
     const label = isEnded(entry)?'最后一场':startsAt<now() && session.event_start?'进行中':'下一场';
     return '共 '+entries.length+' 场 · '+label+' '+T.formatDateKey(startDate(session))+
@@ -257,7 +258,8 @@
   function mailTiming(mail,sessions = mail.sessions) {
     return K.milestones(mail).map(({key,label,iso,date})=>
       fact(key==='opening'?'报名开始':label,preciseTime(iso,date))).join('')+
-      sessions.map(session=>fact('活动时间',span(session))).join('');
+      sessions.map(session=>session.deadline?fact('截止',preciseTime(session.deadline_at,session.date)):
+        fact('活动时间',span(session))).join('');
   }
   function keyInformation(mail) {
     const applicationOnly = mail.application_date && !K.upcoming(mail,now()).length;
@@ -356,6 +358,12 @@
     const item = mail.sessions[view.index] || {};
     const needs = new Set(mail.review_fields || []);
     const show = field => editing || needs.has(field);
+    if (item.deadline) {
+      return '<form data-form="event">'+input('title','事项名称','text',mail.title,'required')+
+        input('date','截止日期','date',item.date,'required')+
+        input('start','截止时间（可留空）','time',T.formatTime(item.deadline_at))+
+        '<p class="form-error" role="alert"></p><button type="submit">保存</button></form>';
+    }
     return '<form data-form="event">'+
       (show('title')?input('title','活动名称','text',mail.title,'required'):'')+
       (!mail.application_date && show('event_start')?input('date','活动日期','date',startDate(item)||mail.date_hint,'required')+
@@ -491,6 +499,7 @@
       action('reload','重新载入演示资料')+'<h2>已忽略的活动</h2>'+
       (Object.values(state.entries).filter(mail=>mail.status===STATUS.IGNORED).map(mail=>'<p>'+esc(mail.title)+' '+
         action('restore','恢复',mail.id)+'</p>').join('') || '<p>暂无</p>')+
+      '<h2>本地邮件</h2>'+action('import-eml','导入 .eml')+
       '<h2>手动粘贴邮件（测试用）</h2><form data-form="paste">'+input('subject','主题','text')+
       '<label>匿名正文<textarea name="body" rows="5" required maxlength="12000"></textarea></label><button>本地分析</button></form>'+
       '<h2>关于与隐私</h2>'+privacy+action('clear','清除本地资料');
@@ -515,6 +524,9 @@
       if (inbox().length) progress = '<small class="progress">'+(processed+inboxIndex+1)+' / '+(processed+inbox().length)+'</small>';
     } else if (view.kind==='settings') {
       title = '设置'; body = settings();
+    } else if (view.kind==='import-eml') {
+      title = view.draft?'确认邮件分类':'导入 .eml';
+      body = emlView(view);
     } else if (view.kind==='my-schedule') {
       title = '我的日程'; body = mySchedule('full');
     } else if (view.kind==='detail' && mail) {
@@ -565,6 +577,8 @@
     panel.innerHTML = '<header class="panel-head"><h1 id="panel-title">'+esc(title)+'</h1>'+progress+edit+
       (view.kind==='welcome'?'':action('back','✕','','aria-label="关闭面板"'))+'</header><div class="panel-body">'+
       (message?'<div class="dialog-notice" role="status">'+messageHtml()+'</div>':'')+body+'</div>';
+    const emlForm = panel.querySelector('[data-form=eml-review]');
+    if (emlForm) updateEmlForm(emlForm);
     if (!panel.open) {
       if (modal) panel.showModal();
       else panel.show();
@@ -680,7 +694,10 @@
         processed = 0; inboxIndex = 0; clearSessions();
         push({kind:name}); break;
       case 'page-mail': pageMail(Number(value)); break;
-      case 'settings': case 'my-schedule': push({kind:name}); break;
+      case 'settings': case 'my-schedule': case 'import-eml': push({kind:name}); break;
+      case 'another-eml':
+        if (top()?.kind==='import-eml') { views.pop(); push({kind:'import-eml'}); }
+        break;
       case 'detail': case 'course':
         if (name==='detail' && button.closest('.sidebar') && locate(findMail(id))) break;
         if (['detail','course'].includes(top()?.kind)) views.pop();
@@ -785,8 +802,153 @@
       input.form.querySelector('button:not([type])').disabled = !selectedSessions.size;
     } else if (input.name==='timetable-file') {
       void loadTimetableFile(top(),input.files[0]);
+    } else if (input.name==='eml-file') {
+      void loadEmlFile(top(),input.files[0]);
+    } else if (input.form?.dataset.form==='eml-review') {
+      if (input.name==='update-target') {
+        const target = findMail(input.value);
+        if (target) input.form.elements['task-kind'].value = target.sessions[0].deadline?'deadline':'event';
+      }
+      updateEmlForm(input.form);
     }
   });
+  const emlOption = (value,label,selected) =>
+    '<option value="'+esc(value)+'"'+(value===selected?' selected':'')+'>'+esc(label)+'</option>';
+  function emlView(view) {
+    const draft = view.draft;
+    const picker = '<label>选择 .eml 文件（最多 5 MB）<input type="file" name="eml-file" accept=".eml,message/rfc822"></label>';
+    if (!draft) return picker+(view.notice?'<p role="status">'+esc(view.notice)+'</p>':'');
+    const another = action('another-eml','选择其他邮件');
+    if (draft.sensitive) return '<p>待核实</p><p>这封邮件可能含个人资料，请核对邮件内容。</p>'+another;
+    const option = (value,label)=>emlOption(value,label,draft.category);
+    const updateOption = (value,label)=>emlOption(value,label,draft.update);
+    const taskOption = (value,label)=>emlOption(value,label,draft.kind);
+    const {session,deadline,registration} = draft;
+    const cutoff = draft.kind==='deadline' || draft.update==='cutoff';
+    const date = cutoff?deadline.date:startDate(session);
+    const start = cutoff?deadline.time:T.formatTime(session.event_start);
+    const targets = events().filter(item=>!isEnded(item) && !item.application_date && item.sessions.length===1)
+      .map(item=>emlOption(item.id,item.title+' · '+(scheduleTime({entry:item,entries:[item]}) || span(item.sessions[0])))).join('');
+    return '<form data-form="eml-review" novalidate>'+
+      '<label>邮件分类<select name="mail-category">'+
+      Object.entries(M.CATEGORIES).map(([value,label])=>option(value,label)).join('')+'</select></label>'+
+      input('mail-title','名称','text',draft.subject,'maxlength="300"')+
+      '<fieldset data-eml-fields="update"><legend>日程更新</legend><label>操作<select name="update-mode">'+
+      updateOption('review','选择操作')+updateOption('reschedule','改期')+updateOption('cancel','取消日程')+
+      updateOption('venue','更改地点')+updateOption('cutoff','更改截止')+updateOption('registered','标记已报名')+'</select></label>'+
+      '<label>对应日程<select name="update-target"><option value="">选择日程</option>'+targets+'</select></label></fieldset>'+
+      '<fieldset data-eml-fields="date"><legend>香港时间</legend><label>日程类型<select name="task-kind">'+
+      taskOption('event','活动时段')+taskOption('deadline','截止提醒')+'</select></label>'+
+      '<div class="eml-time-fields">'+
+      '<label><span data-eml-label="date">活动日期</span><input name="event-date" type="date" value="'+esc(date)+'"></label>'+
+      '<label><span data-eml-label="start">开始时间</span><input name="event-start" type="time" value="'+esc(start)+'"></label>'+
+      '<label data-eml-fields="end">结束时间<input name="event-end" type="time" value="'+esc(T.formatTime(session.event_end))+'"></label>'+
+      '</div></fieldset><div data-eml-fields="location">'+input('event-location','地点','text',draft.location,'maxlength="300"')+'</div>'+
+      '<fieldset data-eml-fields="registration"><legend>报名</legend>'+
+      '<label class="eml-checkbox"><input type="checkbox" name="requires-registration"'+(registration.required?' checked':'')+'>需要报名</label>'+
+      '<div data-eml-fields="cutoff"><div class="eml-time-fields">'+input('registration-date','报名截止日期','date',registration.date)+
+      input('registration-time','报名截止时间（可留空）','time',registration.time)+'</div>'+
+      input('registration-url','报名链接','url',registration.url,'maxlength="2048"')+'</div></fieldset>'+
+      '<p class="form-error" role="alert"></p><div class="row eml-actions">'+another+
+      '<button type="submit">确认并加入日程</button></div></form>';
+  }
+  function updateEmlForm(form) {
+    const fields = form.elements;
+    const category = fields['mail-category'].value;
+    const update = category==='update';
+    const mode = fields['update-mode'].value;
+    const adding = category==='optional' || category==='required';
+    const dated = adding || (update && ['reschedule','cutoff'].includes(mode));
+    const task = (update && mode==='cutoff') || fields['task-kind'].value==='deadline';
+    const show = (name,visible)=>{
+      const group = form.querySelector('[data-eml-fields="'+name+'"]');
+      group.hidden = !visible;
+      for (const field of group.querySelectorAll('input,select')) field.disabled = !visible;
+    };
+    show('update',update);
+    show('date',dated);
+    show('end',dated && !task);
+    show('location',(dated && !task) || (update && mode==='venue'));
+    show('registration',adding && !task);
+    show('cutoff',adding && !task && fields['requires-registration'].checked);
+    fields['task-kind'].disabled = !adding;
+    fields['task-kind'].closest('label').hidden = update;
+    form.querySelector('[data-eml-label=date]').textContent = task?'截止日期':'活动日期';
+    form.querySelector('[data-eml-label=start]').textContent = task?'截止时间（可留空）':'开始时间';
+    const button = form.querySelector('button[type=submit]');
+    button.disabled = !adding && (!update || mode==='review');
+    button.textContent = !update?'确认并加入日程':({
+      cancel:'确认取消日程',reschedule:'确认改期',cutoff:'确认更改截止',venue:'确认更改地点',registered:'确认已报名'
+    })[mode] || '确认更新';
+    button.hidden = !adding && !update;
+    form.querySelector('.form-error').textContent = '';
+  }
+  async function loadEmlFile(view,file) {
+    if (!file || view?.kind!=='import-eml') return;
+    const request = Symbol();
+    view.request = request;
+    delete view.draft;
+    view.notice = '正在读取邮件…';
+    renderPanel();
+    try {
+      if (!/\.eml$/i.test(file.name) || !file.size || file.size>M.MAX_BYTES) throw new Error('file');
+      const bytes = await file.arrayBuffer();
+      const draft = await M.decode(bytes,nowIso());
+      const digest = await crypto.subtle.digest('SHA-256',bytes);
+      if (top()!==view || view.request!==request) return;
+      view.id = 'eml-'+Array.from(new Uint8Array(digest),value=>value.toString(16).padStart(2,'0')).join('');
+      view.draft = draft;
+      view.notice = '';
+    } catch {
+      if (top()!==view || view.request!==request) return;
+      view.notice = '无法读取此文件。请选择不超过 5 MB 的 .eml 邮件。';
+    }
+    renderPanel(true);
+    panel.querySelector('[name=mail-category]')?.focus({preventScroll:true});
+  }
+  function confirmEml(form,view) {
+    if (view.kind!=='import-eml' || !view.draft || view.draft.sensitive) return;
+    const fields = new FormData(form);
+    const read = name=>String(fields.get(name) || '').trim();
+    const fail = label=>{form.querySelector('.form-error').textContent = label;};
+    const category = read('mail-category');
+    if (!['required','optional','update'].includes(category)) return;
+    const update = category==='update';
+    const target = update ? findMail(read('update-target')) : null;
+    const mode = read('update-mode');
+    if (update && !target) return fail('请选择要更新的日程。');
+    if (!update && state.entries[view.id]) return fail('这封邮件已加入日程。');
+    let destination = day;
+    if (update && ['cancel','venue','registered'].includes(mode)) {
+      destination = startDate(target.sessions[0]);
+      if (mode==='venue' && !read('event-location')) return fail('请填写新的地点。');
+      if (!M.applyUpdate(state,target.id,mode,null,now(),read('event-location'))) {
+        return fail(mode==='registered'?'请选择尚待报名的活动。':'无法更新所选日程。');
+      }
+    } else {
+      const entry = M.makeEntry({
+        id:view.id,title:target?.title || read('mail-title'),date:read('event-date'),
+        kind:update ? (mode==='cutoff' || target.sessions[0].deadline?'deadline':'event') : read('task-kind'),
+        start:read('event-start'),end:read('event-end'),location:read('event-location'),
+        register:fields.has('requires-registration'),registrationDate:read('registration-date'),
+        registrationTime:read('registration-time'),registrationUrl:read('registration-url')
+      },nowIso());
+      if (!entry) return fail('请核对名称、日期、时间和报名链接。日程须为将来事项。');
+      destination = startDate(entry.sessions[0]);
+      if (update) {
+        if (!M.applyUpdate(state,target.id,mode,entry.sessions[0],now(),entry.location)) return fail('无法更新所选日程。');
+      } else {
+        state.entries[entry.id] = L.inboxEntry(entry);
+        if (!L.join(state,entry,now())) {
+          delete state.entries[entry.id];
+          return fail('无法加入日程，请核对日期和截止时间。');
+        }
+      }
+    }
+    views = [];
+    message = null;
+    go(destination,true);
+  }
   function parsePasted(form) {
     const fields = new FormData(form);
     const {subject,body} = G.prepare(fields.get('subject'),fields.get('body'));
@@ -828,7 +990,11 @@
     if (fields.has('location')) mail.location = val('location');
     if (fields.has('application_date')) mail.application_date = val('application_date');
     const item = {...mail.sessions[view.index]};
-    if (fields.has('date')) {
+    if (item.deadline && fields.has('date')) {
+      item.date = val('date');
+      if (!item.date) return fail('请填写截止日期。');
+      item.deadline_at = val('start') ? T.keyTimeToIso(item.date,val('start')) : null;
+    } else if (fields.has('date')) {
       const date = val('date');
       if (!date) return fail('请填写活动日期。');
       if (val('start')) {
@@ -880,6 +1046,7 @@
     switch (form.dataset.form) {
       case 'timetable': submitTimetable(form,view); break;
       case 'paste': parsePasted(form); break;
+      case 'eml-review': confirmEml(form,view); break;
       case 'course': editCourse(form,view); break;
       case 'event': editMail(form,view); break;
       case 'clock': {
