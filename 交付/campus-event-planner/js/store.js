@@ -61,7 +61,8 @@
       if (!object(entry) || !id(entry.id) || typeof entry.title!=='string' || !entry.title.trim() ||
         !T.isValidIso(entry.received_at) || !Array.isArray(entry.sessions)) return false;
       const textFields = ['subject','body','location','organizer','registration','registration_method','registration_url',
-        'original_file','poster_note','application_poster','application_title','date_hint'];
+        'original_file','poster_note','application_poster','application_title','date_hint','detail_url','application_url',
+        'message_key','sender_key'];
       const lists = ['images','notes','review_fields'];
       const period = entry.series_period;
       return textFields.every(field=>optionalText(entry[field])) &&
@@ -75,7 +76,8 @@
           (session.event_start ? !session.deadline && T.isValidIso(session.event_start) &&
             (!session.event_end || (T.isValidIso(session.event_end) && T.toMs(session.event_start)<T.toMs(session.event_end))) :
             date(session.date))) &&
-        ['registration_start','registration_deadline'].every(field=>!entry[field] || T.isValidIso(entry[field])) &&
+        ['registration_start','registration_deadline','application_deadline','source_sent_at','last_update_at']
+          .every(field=>!entry[field] || T.isValidIso(entry[field])) &&
         ['registration_start_date','registration_deadline_date','application_date'].every(field=>!entry[field] || date(entry[field]));
     }
     function validEntry(entry,key) {

@@ -37,7 +37,7 @@
     add('opening','报名开放',mail.registration_start,mail.registration_start_date);
     if (mail.status!=='scheduled' && mail.status!=='ended') {
       add('register','报名截止',mail.registration_deadline,mail.registration_deadline_date);
-      add('apply','申请截止',null,mail.application_date);
+      add('apply','申请截止',mail.application_deadline || null,mail.application_date);
     }
     return items;
   }

@@ -462,7 +462,7 @@ async function main() {
   await locateFromSidebar('band','2026-12-04','0');
   await shot('v5-desktop-located-event');
   await click('.block[data-value="band|0"]');
-  await modalText('中央廣場 Central Plaza');
+  await modalText('12:30–13:30');
   await checkCopy();
   assert.equal(await count('#panel a.original-link[href="mail/band.html"]'),1);
   assert.equal(await count('#panel .posters, #panel .mini'),0);
@@ -499,8 +499,7 @@ async function main() {
   await modalText('待处理');
   await checkCopy();
   assert.equal(await count('#panel a.original-link[href="mail/coach.html"]'),1);
-  assert.equal(await count('#panel .posters img'),1);
-  await until('document.querySelector("#panel .posters img").naturalWidth > 0');
+  assert.equal(await count('#panel .posters img'),0);
   assert.equal(await count('#panel .mini'),0);
   assert.equal(await count('#panel :is(dl,pre)'),0);
   await shot('v5-desktop-detail-coach');
@@ -586,7 +585,7 @@ async function main() {
   await click('.block[data-value="coach|0"]');
   await modalText('已结束');
   await modalText('打开原邮件');
-  await modalText('录取后才需参加');
+  await modalText('14:00–15:00');
   await press('back');
   await closed();
   await fast('2026-12-04T14:00');
@@ -811,7 +810,7 @@ async function main() {
   assert.deepEqual(await evaluate('[...document.querySelectorAll(".slots .block")].map(b=>b.style.width)'),['50%','50%']);
   await see('与课程冲突 · 09:00');
   await click('.block.event');
-  await modalText('与课程冲突');
+  await modalText('09:00–10:00');
   await press('back');
   await closed();
   await send('Page.reload');
@@ -919,6 +918,11 @@ async function main() {
     await open('settings');
     await press('import-eml');
     await until('!!document.querySelector("[name=eml-file]")');
+    const testing = await evaluate('document.querySelector("[name=eml-testing]").checked');
+    if (testing !== Boolean(category)) {
+      await click('[name=eml-testing]');
+      await until('document.querySelector("[name=eml-testing]").checked==='+Boolean(category));
+    }
     await evaluate(`(() => {
       const input = document.querySelector('[name=eml-file]');
       const transfer = new DataTransfer();
@@ -926,7 +930,7 @@ async function main() {
       input.files = transfer.files;
       input.dispatchEvent(new Event('change',{bubbles:true}));
     })()`);
-    await until(`document.querySelector('[name=mail-category]')?.value === ${q(category)}`);
+    if (category) await until(`document.querySelector('[name=mail-category]')?.value === ${q(category)}`);
   }
   const emlField = name => evaluate(`document.querySelector('[name=${name}]')?.value`);
   const submitEml = () => click('[data-form=eml-review] button[type=submit]');
@@ -1009,6 +1013,25 @@ async function main() {
   await closed();
   assert.equal((await imported()).length,1);
   pass('离线导入、分类确认、日期型报名截止、作业提醒、改期取消与普通通知');
+  await importEml('news');
+  await modalText('这封邮件没有需要加入的日程');
+  assert.equal(await count('[data-form=eml-review]'),0);
+  await press('back');
+  await modalText('设置');
+  await press('back');
+  await closed();
+  await importEml('seminar');
+  await closed();
+  const auto = (await imported()).find(entry=>entry.title==='校园讲座：学习设计');
+  assert.equal(auto.registration_deadline_date,'2026-12-11');
+  await click('.timeline .event');
+  await modalText('校园讲座：学习设计');
+  assert.equal(await count('#panel a[href="https://example.invalid/register"]'),1);
+  assert.equal(await count('#panel [data-action=edit], #panel .posters'),0);
+  await shot('v5-eml-automatic-detail');
+  await press('back');
+  await closed();
+  pass('默认自动筛选入历、简体标题、详情链接与测试模式隔离');
   assert.deepEqual(errors,[]);
   assert.deepEqual(external,[]);
   pass('截图视图无横向滚动与替换字符，控制台及网络记录为空');

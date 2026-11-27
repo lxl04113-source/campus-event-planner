@@ -16,7 +16,7 @@
   const now = () => T.toMs(nowIso());
   const today = () => T.dateKey(nowIso());
   let day = today(), month = null, desktopMonth = null, views = [], timelineTop = null, message = null;
-  let processed = 0, inboxIndex = 0, selectedMail, selectedSessions = new Set(), externalVisit;
+  let processed = 0, inboxIndex = 0, selectedMail, selectedSessions = new Set(), externalVisit, emlTesting = false;
   const expandedEnded = new Set();
   const top = () => views.at(-1);
   const inbox = () => L.inbox(state.entries,now());
@@ -185,8 +185,9 @@
         const course = item.kind==='course';
         const label = (course?'课程':'活动')+(isEnded(item)?' · '+LABELS[STATUS.ENDED]:'')+(clash?' · 与课程冲突':'');
         const time = T.formatTime(item.event_start)+(item.event_end?'–'+T.formatTime(item.event_end):'');
-        return action(course?'course':'detail','<span>'+esc(label+' · '+time)+'</span><strong>'+esc(item.title)+'</strong><span>'+
-          esc(item.location || '')+'</span>',itemValue(item),'class="block '+item.kind+(clash?' conflict':'')+(isEnded(item)?' archived':'')+
+        return action(course?'course':'detail','<span>'+esc(label+' · '+time)+'</span><strong>'+esc(item.title)+'</strong>'+
+          (course && item.location?'<span>'+esc(item.location)+'</span>':''),
+          itemValue(item),'class="block '+item.kind+(clash?' conflict':'')+(isEnded(item)?' archived':'')+
           '" style="top:'+item.start/14.4+'%;height:'+Math.max(1,(item.end-item.start)/14.4)+'%;left:'+
           100*item.col/item.cols+'%;width:'+100/item.cols+'%"');
       }).join('')+line+'</div></div></div>';
@@ -256,8 +257,8 @@
     return start.y+'年'+short(from)+'至'+endLabel+(weekdays?'，逢工作日':'')+'（场次见海报）';
   }
   function mailTiming(mail,sessions = mail.sessions) {
-    return K.milestones(mail).map(({key,label,iso,date})=>
-      fact(key==='opening'?'报名开始':label,preciseTime(iso,date))).join('')+
+    return K.milestones(mail).filter(item=>item.key!=='opening').map(({label,iso,date})=>
+      fact(label,preciseTime(iso,date))).join('')+
       sessions.map(session=>session.deadline?fact('截止',preciseTime(session.deadline_at,session.date)):
         fact('活动时间',span(session))).join('');
   }
@@ -314,6 +315,8 @@
   }
   const originalFile = mail => /^[a-z0-9-]+\.html$/i.test(mail.original_file || '')?'mail/'+mail.original_file:'';
   function originalLink(mail) {
+    const url = M.safeUrl(mail.application_url || mail.detail_url);
+    if (url) return '<a class="original-link" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">相关链接</a>';
     const file = originalFile(mail);
     if (file) return '<a class="original-link" href="'+file+'" target="_blank" rel="noopener noreferrer">打开原邮件</a>';
     return mail.body?action('open-original','打开原邮件',mail.id,'class="original-link"'):'';
@@ -337,17 +340,13 @@
       joined && mail.seriesId ? L.related(state.entries,mail).flatMap(entry=>entry.sessions) : mail.sessions;
     const task = L.operation(mail);
     const scheduled = mail.status===STATUS.SCHEDULED;
-    const statusLabel = LABELS[mail.status]+(scheduled && task?' · 已'+taskType(task):'');
+    const statusLabel = LABELS[mail.status]+(task?' · '+(mail.status===STATUS.PENDING?'待':'已')+taskType(task):'');
     const removeValue = mail.id+(mail.seriesId && view.part!==undefined?'|'+view.part:'');
     return '<p><strong>'+statusLabel+'</strong></p>'+
-      (mail.organizer?'<p>'+esc(mail.organizer)+'</p>':'')+
-      (mail.received_at?'<p>'+esc(T.formatFull(mail.received_at))+'</p>':'')+
-      mailTiming(mail,sessions)+(mail.application_date?'':fact('地点',mail.location)+fact('报名方式',registered[mail.registration]))+
-      (mail.notes || []).map(note=>'<p>'+esc(note)+'</p>').join('')+
-      conflictSummary(sessions)+
+      mailTiming(mail,sessions)+
       (task && scheduled?action('undo-completion','改回未'+taskType(task),mail.id):
         task && mail.status===STATUS.PENDING?taskAction(mail,task):'')+
-      posters(mail)+originalLink(mail)+
+      originalLink(mail)+
       (joined?action('remove',isEnded(mail)?'删除记录':'从日程删除',removeValue):'');
   }
   function input(name,label,type,value='',attrs='') {
@@ -532,7 +531,9 @@
     } else if (view.kind==='detail' && mail) {
       title = mail.title;
       const index = /^\d+$/.test(view.part) ? Number(view.part) : 0;
-      if (L.isJoined(mail) && !isEnded(mail)) edit = action('edit','编辑',mail.id+'|'+index);
+      if (L.isJoined(mail) && !isEnded(mail) && (mail.source_type!=='eml' || emlTesting)) {
+        edit = action('edit','编辑',mail.id+'|'+index);
+      }
       body = detail(view,mail);
     } else if (view.kind==='course' && course) {
       const m = course.meetings[Number(view.part)];
@@ -804,6 +805,11 @@
       void loadTimetableFile(top(),input.files[0]);
     } else if (input.name==='eml-file') {
       void loadEmlFile(top(),input.files[0]);
+    } else if (input.name==='eml-testing' && top()?.kind==='import-eml') {
+      emlTesting = input.checked;
+      top().request = null;
+      top().notice = '';
+      renderPanel();
     } else if (input.form?.dataset.form==='eml-review') {
       if (input.name==='update-target') {
         const target = findMail(input.value);
@@ -817,7 +823,9 @@
   function emlView(view) {
     const draft = view.draft;
     const picker = '<label>选择 .eml 文件（最多 5 MB）<input type="file" name="eml-file" accept=".eml,message/rfc822"></label>';
-    if (!draft) return picker+(view.notice?'<p role="status">'+esc(view.notice)+'</p>':'');
+    if (!draft) return picker+'<p><label><input type="checkbox" name="eml-testing"'+
+      (emlTesting?' checked':'')+'> 测试模式（手动校对）</label></p>'+
+      (view.notice?'<p role="status">'+esc(view.notice)+'</p>':'');
     const another = action('another-eml','选择其他邮件');
     if (draft.sensitive) return '<p>待核实</p><p>这封邮件可能含个人资料，请核对邮件内容。</p>'+another;
     const option = (value,label)=>emlOption(value,label,draft.category);
@@ -832,7 +840,7 @@
     return '<form data-form="eml-review" novalidate>'+
       '<label>邮件分类<select name="mail-category">'+
       Object.entries(M.CATEGORIES).map(([value,label])=>option(value,label)).join('')+'</select></label>'+
-      input('mail-title','名称','text',draft.subject,'maxlength="300"')+
+      input('mail-title','名称','text',draft.title || draft.subject,'maxlength="300"')+
       '<fieldset data-eml-fields="update"><legend>日程更新</legend><label>操作<select name="update-mode">'+
       updateOption('review','选择操作')+updateOption('reschedule','改期')+updateOption('cancel','取消日程')+
       updateOption('venue','更改地点')+updateOption('cutoff','更改截止')+updateOption('registered','标记已报名')+'</select></label>'+
@@ -891,17 +899,35 @@
     view.notice = '正在读取邮件…';
     renderPanel();
     try {
-      if (!/\.eml$/i.test(file.name) || !file.size || file.size>M.MAX_BYTES) throw new Error('file');
+      if (!/\.eml$/i.test(file.name) || !file.size || file.size>M.MAX_BYTES) {
+        view.notice = file.size>M.MAX_BYTES?'文件超过 5 MB。':'请选择有效的 .eml 文件。';
+        renderPanel(true);
+        return;
+      }
       const bytes = await file.arrayBuffer();
       const draft = await M.decode(bytes,nowIso());
-      const digest = await crypto.subtle.digest('SHA-256',bytes);
+      const digest = draft.category==='reference' && !emlTesting ? null : await crypto.subtle.digest('SHA-256',bytes);
       if (top()!==view || view.request!==request) return;
-      view.id = 'eml-'+Array.from(new Uint8Array(digest),value=>value.toString(16).padStart(2,'0')).join('');
-      view.draft = draft;
-      view.notice = '';
+      view.id = digest ? 'eml-'+Array.from(new Uint8Array(digest),value=>value.toString(16).padStart(2,'0')).join('') : '';
+      if (emlTesting) {
+        view.draft = draft;
+        view.notice = '';
+      } else {
+        const result = M.automatic(state,view.id,draft,nowIso());
+        if (result.status==='added' || result.status==='updated') {
+          views = [];
+          message = null;
+          go(result.date || day,true);
+          return;
+        }
+        view.notice = ({
+          filtered:'这封邮件没有需要加入的日程。',review:'资料不足，暂未加入日程。',
+          unmatched:'未匹配到已有日程。',duplicate:'这封邮件已加入日程。'
+        })[result.status];
+      }
     } catch {
       if (top()!==view || view.request!==request) return;
-      view.notice = '无法读取此文件。请选择不超过 5 MB 的 .eml 邮件。';
+      view.notice = '无法解析这封 .eml 邮件。';
     }
     renderPanel(true);
     panel.querySelector('[name=mail-category]')?.focus({preventScroll:true});
@@ -938,6 +964,10 @@
       if (update) {
         if (!M.applyUpdate(state,target.id,mode,entry.sessions[0],now(),entry.location)) return fail('无法更新所选日程。');
       } else {
+        entry.detail_url = M.safeUrl(view.draft.detailUrl) || undefined;
+        entry.message_key = view.draft.messageKey;
+        entry.sender_key = view.draft.senderKey;
+        entry.source_sent_at = view.draft.received_at;
         state.entries[entry.id] = L.inboxEntry(entry);
         if (!L.join(state,entry,now())) {
           delete state.entries[entry.id];
@@ -988,7 +1018,12 @@
       mail.title = val('title');
     }
     if (fields.has('location')) mail.location = val('location');
-    if (fields.has('application_date')) mail.application_date = val('application_date');
+    if (fields.has('application_date')) {
+      mail.application_date = val('application_date');
+      if (mail.application_deadline) {
+        mail.application_deadline = T.keyTimeToIso(mail.application_date,T.formatTime(mail.application_deadline));
+      }
+    }
     const item = {...mail.sessions[view.index]};
     if (item.deadline && fields.has('date')) {
       item.date = val('date');

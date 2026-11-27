@@ -27,8 +27,11 @@
 
   function operation(entry) {
     if (entry.application_date) {
-      return {kind:'apply', route:entry.application_poster?'poster':'manual', target:entry.application_poster,
-        due:T.toMs(T.keyTimeToIso(entry.application_date,'23:59')), deadlineDate:entry.application_date};
+      return {kind:'apply', route:entry.application_poster?'poster':entry.application_url?'link':'manual',
+        target:entry.application_poster || entry.application_url,
+        due:entry.application_deadline ? T.toMs(entry.application_deadline) :
+          entry.source_type==='eml' ? K.dayEnd(entry.application_date) : T.toMs(T.keyTimeToIso(entry.application_date,'23:59')),
+        deadlineDate:entry.application_date};
     }
     if (entry.registration==='no' ||
       (entry.registration!=='yes' && !entry.registration_url && entry.registration_method!=='reply')) return null;
@@ -42,7 +45,7 @@
   }
 
   function split(mail) {
-    const {application_date,application_title,application_poster,application_notes,series_period,...event} = mail;
+    const {application_date,application_title,application_poster,application_notes,application_deadline,application_url,series_period,...event} = mail;
     const entries = event.sessions.map((session,index) => {
       const entry = {...event, id:index?mail.id+'~'+index:mail.id, sourceId:mail.id, sessions:[session]};
       if (event.series || event.sessions.length>1) entry.seriesId = mail.id;
@@ -53,7 +56,8 @@
       const {location,registration,registration_method,registration_url,registration_start,registration_start_date,
         registration_deadline,registration_deadline_date,series,...application} = event;
       entries.push({...application,id:mail.id+'~apply',sourceId:mail.id,sessions:[],status:STATUS.PENDING,
-        title:application_title || mail.title,application_date,application_poster,notes:application_notes || mail.notes});
+        title:application_title || mail.title,application_date,application_poster,application_deadline,application_url,
+        notes:application_notes || mail.notes});
     }
     return entries;
   }
