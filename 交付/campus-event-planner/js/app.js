@@ -195,6 +195,7 @@
     if (save || saveOnOpen || updated) persist();
     const old = app.querySelector('.timeline');
     const scroll = timelineTop === null ? null : old?.scrollTop ?? timelineTop;
+    const sidebarTop = app.querySelector('.sidebar')?.scrollTop;
     const pending = inbox();
     if (top()?.kind==='inbox') {
       if (!pending.length && processed) views.pop();
@@ -218,6 +219,8 @@
       '</header><main>'+(month?monthGrid(month):week()+'<h1>'+long(day)+'</h1>'+reminder+dailySchedule()+schedule)+
       '</main><footer>'+action('today','今天')+'<div>'+action('month','▦','','class="icon" aria-label="月视图"')+
       action('inbox','✉'+(pending.length?' <small>'+pending.length+'</small>':''),'','class="icon" aria-label="新活动收件箱，'+pending.length+'个未处理"')+'</div></footer>';
+    const sidebar = app.querySelector('.sidebar');
+    if (sidebar && sidebarTop !== undefined) sidebar.scrollTop = sidebarTop;
     const area = app.querySelector('.timeline');
     if (area) {
       const firstHour = day===today() ? Math.max(0,K.minutes(nowIso())/60-1) : entries.some(item=>item.event_start) ?
@@ -742,9 +745,10 @@
       case 'return-done': {
         if (top()?.kind!=='return' || top().id!==id) break;
         views.pop();
-        L.reconcile(state,now());
-        const moved = L.setComplete(state,id,true);
-        change(moved?'已标记完成':null,()=>{});
+        change(null,()=>{
+          L.reconcile(state,now());
+          L.setComplete(state,id,true);
+        });
         break;
       }
       case 'add-meeting': {

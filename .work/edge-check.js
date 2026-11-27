@@ -282,6 +282,9 @@ async function main() {
   await until('!!document.querySelector(".month")');
   assert.equal(await courseMark('.month','2026-11-27'),1);
   assert.equal(await courseMark('.month','2026-11-26'),0);
+  const dateColors = '.month '+action('day','2026-11-27')+' b';
+  assert.notEqual(await evaluate('getComputedStyle(document.querySelector('+q(dateColors)+')).backgroundColor'),
+    'rgba(0, 0, 0, 0)','course date number has a visible background');
   await shot('v5-mobile-course-days');
   await press('exit-month');
   await until('!!document.querySelector(".week")');
@@ -467,6 +470,16 @@ async function main() {
   assert.deepEqual(await groupTitles('scheduled'),['粵語加油站 Cantonese Corner','管樂團聖誕音樂匯演 EdUHK Symphonic Band Christmas Showcase']);
   assert.ok(await evaluate(text('共 5 场 · 下一场 11月25日（星期三）14:30')));
   assert.ok(await evaluate('document.querySelector(".sidebar").getBoundingClientRect().right < document.querySelector(".day-column").getBoundingClientRect().right'));
+  await send('Emulation.setDeviceMetricsOverride',{width:1440,height:640,deviceScaleFactor:1,mobile:false});
+  assert.ok(await evaluate(`(() => {
+    const sidebar = document.querySelector('.sidebar');
+    const timeline = document.querySelector('.timeline');
+    sidebar.scrollTop = 100;
+    return sidebar.scrollTop > 0 && document.documentElement.scrollHeight === innerHeight &&
+      timeline.getBoundingClientRect().bottom >= innerHeight - 12;
+  })()`),'long sidebar scrolls independently and the timeline fills the desktop viewport');
+  await shot('v5-desktop-short-window');
+  await resize(1440,false);
   assert.ok(await evaluate('document.querySelector(".timeline").scrollTop > 0'));
   assert.equal(await count('.task input'),0);
   assert.equal(await count('.task [data-action=act-on-schedule]'),2);
@@ -677,6 +690,7 @@ async function main() {
   await closed();
   await see('已申请');
   await desktopDay('2026-12-31');
+  assert.ok(!(await evaluate(text('已标记完成'))));
   assert.equal(await count('.all-day'),0);
   assert.equal(await marks('2026-12-31'),'');
   assert.equal(await count(group('scheduled')+' .task:has('+action('detail','coach~apply')+') p'),0);
