@@ -142,6 +142,45 @@ test('Coach reminders and date-only deadline without invented time', () => {
   assert.equal(application.label,'申请截止');
   assert.equal(application.iso,null);
 });
+test('registration deadline disappears on completion and returns on undo', () => {
+  const date = '2026-12-11';
+  for (const deadline of [
+    {registration_deadline:T.fromInputValue(date+'T18:00')},
+    {registration_deadline_date:date}
+  ]) {
+    const mail = {...replyMail,...deadline};
+    const state = stateFor([mail]);
+    const reminders = () => K.onDay([],L.joined(state.entries),date).map(item=>item.label);
+    join(state,mail);
+    assert.deepEqual(reminders(),['报名截止']);
+    assert.equal(L.groups(state.entries,now,date).pending[0].entry.id,mail.id);
+    L.setComplete(state,mail.id,true);
+    assert.deepEqual(reminders(),[]);
+    assert.equal(L.groups(state.entries,now,date).scheduled.length,0);
+    assert.equal(K.onDay([],L.joined(state.entries),'2026-12-12')[0].kind,'event');
+    L.setComplete(state,mail.id,false);
+    assert.deepEqual(reminders(),['报名截止']);
+    L.setComplete(state,mail.id,true);
+    L.reconcile(state,at('2026-12-14T00:00'));
+    assert.equal(state.entries[mail.id].status,STATUS.ENDED);
+    assert.deepEqual(reminders(),[]);
+  }
+});
+test('completed deadline-only application stays in the full list without a dated reminder', () => {
+  const state = stateFor([coach]);
+  join(state,coach);
+  const id = 'coach~apply', date = '2026-12-31';
+  L.setComplete(state,id,true);
+  assert.deepEqual(K.onDay([],L.joined(state.entries),date),[]);
+  assert.equal(L.groups(state.entries,now,date).scheduled.length,0);
+  assert.equal(L.groups(state.entries,now).scheduled[0].entry.id,id);
+  L.setComplete(state,id,false);
+  assert.equal(K.onDay([],L.joined(state.entries),date)[0].label,'申请截止');
+  L.setComplete(state,id,true);
+  L.reconcile(state,at('2027-01-01T09:00'));
+  assert.deepEqual(K.onDay([],L.joined(state.entries),date),[]);
+  assert.equal(L.groups(state.entries,now).ended[0].entry.id,id);
+});
 test('inbox → ignored → inbox and ignored expiry remove the full record', () => {
   const state = stateFor([band]);
   assert.equal(state.entries.band.status,STATUS.INBOX);

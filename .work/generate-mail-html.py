@@ -26,7 +26,6 @@ MAILS = {
     }),
     'band': ('【誠邀出席】', '香港教育大學管樂團', {'image001.png': None}),
 }
-OMITTED = '海报含个人照片，原型未收录'
 EMAIL = re.compile(r"[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.I)
 RECIPIENT_HEADERS = (
     'To', 'Cc', 'Bcc', 'Delivered\x2dTo', 'Envelope-To', 'X-Envelope-To', 'X-Original-To',
@@ -107,7 +106,6 @@ class CopyBody(HTMLParser):
                 return
             attachment = self.attachments[cid]
             if attachment is None:
-                self.body.append(f'<span>{OMITTED}</span>')
                 self.omitted += 1
                 return
             filename, label = attachment

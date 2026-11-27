@@ -42,7 +42,7 @@
     {id:'band', title:'管樂團聖誕音樂匯演 EdUHK Symphonic Band Christmas Showcase', organizer:'香港教育大學管樂團',
       subject:"【誠邀出席】2026-27 香港教育大學管樂團聖誕音樂匯演 / [Invitation] 2026-27 EdUHK Symphonic Band Christmas Showcase",
       received_at:'2026-11-24T17:12:00+08:00', location:'中央廣場 Central Plaza', registration:'unknown',
-      original_file:'band.html', poster_note:'海报含个人照片，原型未收录',
+      original_file:'band.html',
       sessions:[session('2026-12-04','12:30','13:30')]}
   ].map(mail=>({...mail,source_type:'preset'}));
   const api = {DEMO_NOW, DEMO_COURSES, DEMO_EMAILS};

@@ -88,10 +88,10 @@
         Array.isArray(state.courses) && state.courses.every(validCourse);
     }
     function upgradeMail(mail,preset) {
-      const {archived,body,summary,field_sources,warnings,...entry} = mail;
+      const {archived,body,summary,field_sources,warnings,poster_note,...entry} = mail;
       if (!preset) return {...entry,body};
-      const {original_file,poster_note,series_period,application_title,application_poster} = preset;
-      return {...entry,original_file,poster_note,series_period,application_title,application_poster,
+      const {original_file,series_period,application_title,application_poster} = preset;
+      return {...entry,original_file,series_period,application_title,application_poster,
         notes:(entry.notes || []).filter(note=>note!=='海报含学生姓名与照片，原型未收录。')};
     }
     function migrate(legacy) {

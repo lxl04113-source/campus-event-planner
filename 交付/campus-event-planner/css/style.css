@@ -22,6 +22,11 @@ footer { position: sticky; bottom: 0; margin-top: auto; background: white; borde
 .week b { width: 1.85rem; height: 1.85rem; margin: .15rem auto; border-radius: 50%; line-height: 1.6rem; border: 2px solid transparent; }
 .week .today b { border-color: var(--red); }
 .week .selected b { background: #222; color: white; }
+.course-day b { position: relative; }
+.course-day b::after {
+  content: ''; position: absolute; top: 50%; inset-inline-start: calc(100% + 1px); transform: translateY(-50%);
+  width: .46rem; height: .46rem; box-sizing: border-box; border: 1px solid white; border-radius: 50%; background: #1d5ea7;
+}
 .reminder { width: 100%; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .all-day { border-top: 1px solid var(--line); padding: .45rem 0; }
 .all-day button { width: 100%; text-align: left; margin-bottom: .25rem; }
@@ -62,8 +67,10 @@ fieldset .row { justify-content: flex-start; }
 .posters, .clock-buttons { display: flex; flex-wrap: wrap; gap: .4rem; }
 .posters button { padding: .2rem; }
 .posters img { width: auto; max-width: 8rem; max-height: 7rem; margin: 0; }
+.panel-body > .posters { margin-top: .45rem; }
 .original-link { display: inline-block; margin: .45rem 0; }
 .panel-body > a.original-link { display: block; width: fit-content; }
+.panel-body > button.original-link { margin-inline-end: .4rem; }
 .progress { white-space: nowrap; }
 .schedule-group h3 { font-size: 1rem; margin: .5rem 0 0; }
 .task { border-bottom: 1px solid var(--line); padding: .45rem 0; }
@@ -113,6 +120,7 @@ form input[type=checkbox] { width: auto; flex: none; }
   .day-column { min-width: 0; }
   .day-column header { padding-inline: 0; }
   .day-column .timeline { height: 78dvh; }
+  .day-column :is(.all-day, .timeline) button:focus { outline: 2px solid #225c96; outline-offset: -2px; }
   .sidebar .cell { display: grid; justify-items: center; align-content: start; border-color: transparent; }
   .sidebar .cell b { width: 1.65rem; height: 1.65rem; border: 2px solid transparent; border-radius: 50%; }
   .sidebar .cell[aria-current=date] b { border-color: var(--red); }

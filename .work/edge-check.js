@@ -111,7 +111,8 @@ async function main() {
   const count = selector => evaluate('document.querySelectorAll('+q(selector)+').length');
   const checkCopy = async () => {
     const forbidden = ['由你标记','不会代你报名','邮件未写截止','未注明时间','邮件未提及报名','邮件未找到截止时间','场次海报未标上午或下午',
-      '原文依据','查看原邮件','語文教育中心的粵語會話練習','線上簡介會，11月27日','中央廣場举行。'];
+      '原文依据','查看原邮件','語文教育中心的粵語會話練習','線上簡介會，11月27日','中央廣場举行。',
+      '无法判断','原型未收录','Gemini 适配器'];
     const content = await evaluate('document.querySelector("#app").textContent + document.querySelector("#panel").textContent');
     for (const phrase of forbidden) assert.ok(!content.includes(phrase),phrase);
   };
@@ -190,6 +191,22 @@ async function main() {
     throw Error('Cannot select '+date);
   };
   const marks = date => evaluate('document.querySelector('+q('.sidebar '+action('day',date)+' span')+')?.textContent');
+  const courseMark = (area,date) => count(area+' '+action('day',date)+'[aria-label$="有课程"]');
+  async function locateFromSidebar(id,date,part) {
+    await click('.sidebar '+action('detail',id));
+    const selected = '.sidebar '+action('day',date)+'[aria-pressed=true]';
+    const target = '.day-column '+action('detail',id+'|'+part);
+    await until('document.querySelector('+q(selected)+') && !document.querySelector("#panel").open');
+    assert.ok(await evaluate('document.activeElement.matches('+q(target)+')'));
+    assert.ok(await evaluate(`(() => {
+      const item = document.querySelector(${q(target)});
+      const bounds = item.getBoundingClientRect();
+      const viewport = item.closest('.timeline')?.getBoundingClientRect();
+      const top = Math.max(0,viewport?.top || 0);
+      const bottom = Math.min(innerHeight,viewport?.bottom || innerHeight);
+      return bounds.height > 0 && bounds.top >= top - 1 && bounds.bottom <= bottom + 1;
+    })()`),id+' is visible in the calendar');
+  }
   async function openLocalOriginal(selector,name,expectedImages,expectedTables) {
     const link = await evaluate('(() => {const a=document.querySelector('+q(selector)+'); a.scrollIntoView({block:"center"});'+
       'const r=a.getBoundingClientRect();return {href:a.href,x:r.left+r.width/2,y:r.top+r.height/2,target:a.target,rel:a.rel};})()');
@@ -219,7 +236,7 @@ async function main() {
       const pictures = await evaluate('[...document.images].map(img=>[img.getAttribute("src"),img.naturalWidth,img.naturalHeight])',sessionId);
       assert.equal(pictures.length,expectedImages);
       assert.ok(pictures.every(([src,width,height])=>src.startsWith('../assets/mail/') && width>1 && height>1));
-      assert.equal(await evaluate(text('海报含个人照片，原型未收录'),sessionId),name==='band');
+      assert.equal(await evaluate(text('原型未收录'),sessionId),false);
       assert.equal(await evaluate('document.querySelectorAll("script,iframe,object,form,[srcset],[ping]").length',sessionId),0);
       await shot('v5-desktop-mail-'+name,sessionId);
       await resize(390,true,sessionId);
@@ -245,6 +262,7 @@ async function main() {
     await see('已载入 4 门课程');
   };
   assert.deepEqual(await courses(),[]);
+  assert.equal(await courseMark('.week','2026-11-27'),0);
   await press('load-timetable');
   await modalText('上传图片');
   await press('timetable-image');
@@ -257,6 +275,17 @@ async function main() {
   await see('现在 20:30');
   assert.equal(await count('.week'),1);
   assert.equal(await count('.hour'),25);
+  assert.equal(await count('.all-day'),0,'empty all-day section is hidden');
+  assert.equal(await courseMark('.week','2026-11-27'),1);
+  assert.equal(await courseMark('.week','2026-11-26'),0);
+  await press('month');
+  await until('!!document.querySelector(".month")');
+  assert.equal(await courseMark('.month','2026-11-27'),1);
+  assert.equal(await courseMark('.month','2026-11-26'),0);
+  await shot('v5-mobile-course-days');
+  await press('exit-month');
+  await until('!!document.querySelector(".week")');
+  pass('手机周条和月历只在实际有课的日期显示课程标记');
   pass('390px 初始空课程表、首次提示入口、缩略图和示例载入');
 
   await open('inbox');
@@ -276,7 +305,8 @@ async function main() {
   await evaluate('document.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight"}))');
   await first('band','3 / 3');
   assert.deepEqual(await keyLines(),['活动时间：2026年12月4日（星期五）12:30–13:30','地点：中央廣場 Central Plaza']);
-  assert.equal(await count('.poster-note'),1);
+  assert.equal(await count('#panel .posters'),0);
+  await checkCopy();
   assert.equal(await count('[data-action=page-mail]:disabled[data-value="1"]'),1);
   await evaluate('for (const [name,x] of [["touchstart",100],["touchend",240]]) {const event=new Event(name);Object.defineProperty(event,"changedTouches",{value:[{clientX:x,clientY:200}]});document.querySelector("#panel").dispatchEvent(event)}');
   await first('coach','2 / 3');
@@ -345,9 +375,10 @@ async function main() {
   await until('!!document.querySelector(".sidebar")');
   await resize(1440,false);
   assert.deepEqual(await courses(),[]);
+  assert.equal(await courseMark('.sidebar','2026-11-27'),0);
   await open('inbox');
   await first('cantonese','1 / 3');
-  await modalText('无法判断');
+  await checkCopy();
   await press('back');
   await closed();
   await desktopDay('2026-12-12');
@@ -372,7 +403,7 @@ async function main() {
   await until('document.querySelectorAll(".timetable-rows tr").length===5');
   await checkLayout('1440px 课程表面板');
   await upload('交付/campus-event-planner/assets/mail/mail2_image001.png');
-  await modalText('此原型只能识别示例截图，其他图片请手动填写');
+  await modalText('仅支持识别示例截图，其他图片请手动输入。');
   assert.equal(await count('.timetable-rows tr'),0);
   await until('document.querySelector("#panel img").src.startsWith("blob:") && document.querySelector("#panel img").naturalWidth>0');
   await loadExample();
@@ -392,7 +423,7 @@ async function main() {
   await press('replace-timetable');
   await closed();
   assert.equal((await courses())[0].meetings[0].location,'测试地点');
-  pass('桌面入口、月份回今天、空课程表冲突状态、两类上传和替换确认');
+  pass('桌面入口、月份回今天、空课程表省略冲突提示、两类上传和替换确认');
   await open('inbox');
   await first('cantonese','1 / 3');
   assert.ok(await evaluate('document.querySelector("#panel").matches(":modal")'));
@@ -405,7 +436,7 @@ async function main() {
   await press('page-mail','1');
   await first('band','3 / 3');
   await openLocalOriginal('.inbox-pages .original-link','band',0,0);
-  pass('三封原邮件实开新标签，保留表格和五张本地图、管樂團占位，390px 和 1440px 正常');
+  pass('三封原邮件实开新标签，保留表格和五张本地图，390px 和 1440px 正常');
   await press('back');
   await closed();
   await joinAll(true,true);
@@ -413,6 +444,24 @@ async function main() {
   await see('2026年11月27日');
   assert.equal(await marks('2026-11-27'),'●');
   assert.equal(await marks('2026-11-21'),'');
+  assert.equal(await courseMark('.sidebar','2026-11-27'),1);
+  assert.equal(await courseMark('.sidebar','2026-11-26'),0);
+  await desktopDay('2026-12-14');
+  assert.equal(await courseMark('.sidebar','2026-12-14'),0);
+  await locateFromSidebar('band','2026-12-04','0');
+  await shot('v5-desktop-located-event');
+  await click('.block[data-value="band|0"]');
+  await modalText('中央廣場 Central Plaza');
+  await checkCopy();
+  assert.equal(await count('#panel a.original-link[href="mail/band.html"]'),1);
+  assert.equal(await count('#panel .posters, #panel .mini'),0);
+  await shot('v5-desktop-detail-band');
+  await press('back');
+  await closed();
+  await locateFromSidebar('cantonese','2026-11-25','0');
+  await locateFromSidebar('coach~apply','2026-12-31','apply');
+  await locateFromSidebar('coach','2026-11-27','0');
+  pass('左栏跨月定位到单场、下一场与待申请截止项，焦点落在日历对应项目');
   assert.equal(await count('.sidebar .task'),4);
   assert.deepEqual(await groupTitles('pending'),['报名：「Coach to Help」简介会','申请：共融教練計劃']);
   assert.deepEqual(await groupTitles('scheduled'),['粵語加油站 Cantonese Corner','管樂團聖誕音樂匯演 EdUHK Symphonic Band Christmas Showcase']);
@@ -429,7 +478,11 @@ async function main() {
   await modalText('待处理');
   await checkCopy();
   assert.equal(await count('#panel a.original-link[href="mail/coach.html"]'),1);
+  assert.equal(await count('#panel .posters img'),1);
+  await until('document.querySelector("#panel .posters img").naturalWidth > 0');
+  assert.equal(await count('#panel .mini'),0);
   assert.equal(await count('#panel :is(dl,pre)'),0);
+  await shot('v5-desktop-detail-coach');
   assert.ok(await evaluate('document.querySelector(".drawer").getBoundingClientRect().left > document.querySelector(".sidebar").getBoundingClientRect().right'));
   await press('back');
   await closed();
@@ -497,7 +550,8 @@ async function main() {
   await until('document.querySelector("details[data-group=ended]").open');
   assert.deepEqual(await groupTitles('ended'),['粵語加油站 Cantonese Corner','「Coach to Help」简介会']);
   await shot('v5-desktop-day');
-  await click(group('ended')+' '+action('detail','coach'));
+  await locateFromSidebar('coach','2026-11-27','0');
+  await click('.block[data-value="coach|0"]');
   await modalText('删除记录');
   await press('back');
   await closed();
@@ -623,10 +677,16 @@ async function main() {
   await closed();
   await see('已申请');
   await desktopDay('2026-12-31');
-  await click('.all-day button');
+  assert.equal(await count('.all-day'),0);
+  assert.equal(await marks('2026-12-31'),'');
+  assert.equal(await count(group('scheduled')+' .task:has('+action('detail','coach~apply')+') p'),0);
+  await shot('v5-desktop-application-completed');
+  await click('.sidebar '+action('detail','coach~apply'));
   await modalText('改回未申请');
+  assert.ok(!(await evaluate(text('申请截止'))));
   await press('undo-completion','coach~apply');
   await modalText('待处理');
+  assert.equal(await count('.all-day button'),1);
   await click('#panel '+action('act-on-schedule','coach~apply'));
   await until('document.querySelector("#panel img")?.naturalWidth>0');
   await press('back');
@@ -640,9 +700,9 @@ async function main() {
   await press('remove-confirmed','coach');
   await closed();
   await see('已申请');
-  assert.equal(await marks('2026-12-31'),'▲');
+  assert.equal(await marks('2026-12-31'),'');
   await fast('2026-12-31T10:00');
-  await click('.all-day button');
+  await click('.sidebar '+action('detail','coach~apply'));
   await modalText('改回未申请');
   await press('undo-completion','coach~apply');
   await modalText('待处理');
@@ -659,9 +719,15 @@ async function main() {
   await fast('2027-01-01T09:00');
   await absent('申请：共融教練計劃');
   await desktopDay('2026-12-31');
-  assert.equal(await count('.all-day .archived'),1);
+  assert.equal(await count('.all-day .archived'),0);
   assert.equal(await marks('2026-12-31'),'');
-  pass('两类完成均可恢复，Esc 和关闭按钮触发申请询问，删除独立，申请截止存档');
+  await click('details[data-group=ended] summary');
+  await click(group('ended')+' '+action('detail','coach~apply'));
+  await modalText('删除记录');
+  assert.ok(!(await evaluate(text('申请截止'))));
+  await press('back');
+  await closed();
+  pass('申请完成后去掉截止提醒，改回可恢复，结束后仍可从左栏查记录');
 
   await reset();
   await fast('2026-11-28T09:00');
@@ -703,7 +769,9 @@ async function main() {
   await chooseDay('2026-12-12');
   await see('时间待定');
   await click('.all-day button');
-  await modalText('无法判断');
+  await modalText('匿名校园讲座');
+  await checkCopy();
+  await shot('v5-mobile-detail-date-only');
   await press('back');
   await closed();
   await open('settings');
@@ -720,19 +788,26 @@ async function main() {
   await chooseDay('2026-11-27');
   assert.deepEqual(await evaluate('[...document.querySelectorAll(".slots .block")].map(b=>b.style.width)'),['50%','50%']);
   await see('与课程冲突 · 09:00');
+  await click('.block.event');
+  await modalText('与课程冲突');
+  await press('back');
+  await closed();
   await send('Page.reload');
   await until('!!document.querySelector(".week")');
   await chooseDay('2026-12-12');
   await see('时间待定');
   pass('匿名粘贴、待定确认、冲突并排及刷新持久化');
 
-  await paste('匿名回信报名讲座','校园讲座\n活动时间：2026年12月13日 10:00–11:00\n地点：测试室\n請回覆此電郵報名。');
+  await paste('匿名回信报名讲座','校园讲座\n活动时间：2026年12月13日 10:00–11:00\n报名截止：2026年12月11日 18:00\n地点：测试室\n請回覆此電郵報名。');
   await open('inbox');
   await modalText('报名方式：需报名');
   const replyId = await evaluate('document.querySelector(".inbox-pages [data-action=join]").dataset.value');
   await press('join',replyId);
   await closed();
   await statusIs(replyId,'pending');
+  await chooseDay('2026-12-11');
+  await see('报名截止');
+  assert.equal(await count('.all-day '+action('detail',replyId+'|register')),1);
   await chooseDay('2026-12-13');
   await see('待处理');
   await evaluate('window.open=(...args)=>{window.opened=args};document.hasFocus=()=>true');
@@ -745,7 +820,15 @@ async function main() {
   await closed();
   await statusIs(replyId,'scheduled');
   await see('已报名');
-  pass('回复报名的夹具从待处理打开本地原邮件，回页确认后进入已安排');
+  await click('.block.event');
+  await modalText('改回未报名');
+  await absent('报名截止');
+  await press('back');
+  await closed();
+  await chooseDay('2026-12-11');
+  assert.equal(await count('.all-day '+action('detail',replyId+'|register')),0);
+  assert.equal(await count('#app .task'),0);
+  pass('回信报名打开原邮件，确认完成后进入已安排，活动保留且截止提醒消失');
 
   await open('settings');
   await modalText('新增课程');
@@ -814,7 +897,7 @@ async function main() {
 
 }
 main().then(()=>console.log(tests+' passed, 0 failed')).catch(error=>{
-  console.error(error.message);
+  console.error(error.stack);
   if (errors.length) console.error('Console:',errors);
   console.error(tests+' passed, 1 failed');
   process.exitCode=1;

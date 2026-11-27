@@ -53,6 +53,22 @@
     if (['detail','course'].includes(top()?.kind)) views.pop();
     day = date; month = null; desktopMonth = date; timelineTop = null; render(save);
   }
+  function locate(mail) {
+    if (!L.isJoined(mail)) return false;
+    const session = mail.sessions[0];
+    const milestone = session ? null : K.milestones(mail)[0];
+    if (!session && !milestone) return false;
+    message = null;
+    go(session ? startDate(session) : milestone.date);
+    const value = mail.id+'|'+(milestone?.key || '0');
+    const target = [...app.querySelectorAll('.day-column [data-action="detail"]')]
+      .find(button=>button.dataset.value===value);
+    if (target) {
+      target.scrollIntoView({block:'nearest',inline:'nearest'});
+      target.focus({preventScroll:true});
+    }
+    return true;
+  }
   function monthShift(date,count) {
     const p = T.keyParts(date);
     const d = new Date(Date.UTC(p.y,p.m-1+count,1));
@@ -63,8 +79,10 @@
     return '<nav class="week" aria-label="选择日期">'+action('week','‹',-7,'aria-label="上一周"')+
       Array.from({length:7},(_,i) => {
         const date = T.addDays(first,i);
+        const course = items(date).some(item=>item.kind==='course');
         return action('day','<span>'+T.WD_SHORT[i]+'</span><b>'+Number(date.slice(-2))+'</b>',date,
-          'class="'+(date===today()?'today ':'')+(date===day?'selected':'')+'" aria-label="'+long(date)+
+          'class="'+(date===today()?'today ':'')+(date===day?'selected':'')+(course?' course-day':'')+
+          '" aria-label="'+long(date)+(course?'，有课程':'')+
           '" aria-pressed="'+(date===day)+'"'+(date===today()?' aria-current="date"':''));
       }).join('')+action('week','›',7,'aria-label="下一周"')+'</nav>';
   }
@@ -75,12 +93,14 @@
     const cells = [];
     for (let date = start; date < next || T.weekdayOfKey(date) !== 0; date = T.addDays(date,1)) {
       const visible = items(date).filter(item=>!isEnded(item));
+      const course = visible.some(item=>item.kind==='course');
       const activity = visible.some(item=>item.kind!=='course' && !item.key);
       const deadline = visible.some(item=>['register','apply'].includes(item.key));
       const marks = wide ? (activity?'●':'')+(deadline?'▲':'') : '<i></i>'.repeat(Math.min(visible.length,4));
       const description = wide ? (activity?'，有活动':'')+(deadline?'，有截止项':'') : '，'+visible.length+'项日程';
       cells.push(action('day','<b>'+Number(date.slice(-2))+'</b><span aria-hidden="true">'+marks+'</span>',
-        date,'class="cell '+(date.slice(0,7)===first.slice(0,7)?'':'muted')+'" aria-label="'+long(date)+description+'" aria-pressed="'+(date===day)+'"'+
+        date,'class="cell'+(date.slice(0,7)===first.slice(0,7)?'':' muted')+(course?' course-day':'')+
+        '" aria-label="'+long(date)+description+(course?'，有课程':'')+'" aria-pressed="'+(date===day)+'"'+
         (date===today()?' aria-current="date"':'')));
     }
     const title = shown.slice(0,4)+'年'+Number(shown.slice(5,7))+'月';
@@ -91,8 +111,8 @@
   const taskType = task => task.kind==='apply'?'申请':'报名';
   const taskAction = (entry,task) => action('act-on-schedule','去'+taskType(task),entry.id);
   function scheduleTime({entry,entries,startsAt}) {
-    if (entry.application_date) return '申请截止：'+long(entry.application_date);
     const session = entry.sessions[0];
+    if (!session) return '';
     if (entries.length===1) return span(session)+(session.event_start?'':' · 时间待定');
     const label = isEnded(entry)?'最后一场':startsAt<now() && session.event_start?'进行中':'下一场';
     return '共 '+entries.length+' 场 · '+label+' '+T.formatDateKey(startDate(session))+
@@ -105,10 +125,11 @@
     const ended = isEnded(entry);
     const title = (pending?taskType(task)+'：':'')+entry.title;
     const reference = daily && entry.seriesId?entry.id+'|0':entry.id;
+    const time = pending?'':scheduleTime(group);
     return '<article class="task'+(ended?' ended':'')+'" data-status="'+entry.status+'"><strong>'+
       action('detail',esc(title),reference,'class="task-title"')+'</strong>'+
       (daily?'<small class="status-label">'+LABELS[entry.status]+'</small>':'')+
-      (pending?mailTiming(entry):'<p>'+esc(scheduleTime(group))+'</p>')+
+      (pending?mailTiming(entry):time?'<p>'+esc(time)+'</p>':'')+
       (pending && task.deadlineDate===today()?'<small>今天截止</small>':'')+
       (ended?'':'<div class="task-actions">'+
         (pending?taskAction(entry,task):task?'<span>已'+taskType(task)+'</span>':'')+
@@ -186,7 +207,7 @@
     const allDay = entries.filter(item=>!item.event_start).map(item => action('detail',
       esc(item.title+' · '+(item.label || '时间待定')+(item.iso?' '+T.formatTime(item.iso):'')+
         (isEnded(item)?' · '+LABELS[STATUS.ENDED]:'')),itemValue(item),isEnded(item)?'class="archived"':'')).join('');
-    const schedule = '<section class="all-day" aria-label="全天"><strong>全天</strong>'+allDay+'</section>'+timeline(entries);
+    const schedule = (allDay?'<section class="all-day" aria-label="全天"><strong>全天</strong>'+allDay+'</section>':'')+timeline(entries);
     app.innerHTML = desktop.matches ?
       '<aside class="sidebar" aria-label="月历与我的日程">'+monthGrid(desktopMonth || day,true)+mySchedule('sidebar')+'</aside>'+
       '<main class="day-column"><header><h1>'+long(day)+'</h1><div class="row">'+action('load-timetable','载入课程表')+
@@ -218,7 +239,7 @@
   }
   function posters(mail) {
     const files = (mail.images || []).filter(file=>Object.hasOwn(posterNames,file));
-    if (!files.length) return mail.poster_note?'<p class="poster-note">'+esc(mail.poster_note)+'</p>':'';
+    if (!files.length) return '';
     return '<div class="posters">'+files.map(file=>action('poster',poster(file),file,
       'aria-label="查看'+esc(posterNames[file])+'大图"')).join('')+'</div>';
   }
@@ -230,11 +251,10 @@
       (start.y===end.y && start.m===end.m?end.d+'日':short(through));
     return start.y+'年'+short(from)+'至'+endLabel+(weekdays?'，逢工作日':'')+'（场次见海报）';
   }
-  function mailTiming(mail) {
-    return fact('报名开始',preciseTime(mail.registration_start,mail.registration_start_date))+
-      fact('报名截止',preciseTime(mail.registration_deadline,mail.registration_deadline_date))+
-      fact('申请截止',preciseTime(null,mail.application_date))+
-      mail.sessions.map(session=>fact('活动时间',span(session))).join('');
+  function mailTiming(mail,sessions = mail.sessions) {
+    return K.milestones(mail).map(({key,label,iso,date})=>
+      fact(key==='opening'?'报名开始':label,preciseTime(iso,date))).join('')+
+      sessions.map(session=>fact('活动时间',span(session))).join('');
   }
   function keyInformation(mail) {
     const applicationOnly = mail.application_date && !K.upcoming(mail,now()).length;
@@ -245,13 +265,10 @@
       (applicationOnly?'':fact('地点',mail.location)+fact('报名方式',registered[mail.registration]));
     return lines?'<div class="key-info">'+lines+'</div>':'';
   }
-  function conflictSummary(mail) {
-    const sessions = mail.series ? K.upcoming(mail,now()) : mail.sessions;
-    const results = sessions.map(item=>K.conflict(item,state.courses));
-    const clashes = results.filter(result=>result.status==='conflict');
+  function conflictSummary(sessions) {
+    const clashes = sessions.map(item=>K.conflict(item,state.courses)).filter(result=>result.status==='conflict');
     if (clashes.length) return '<p>与课程冲突：'+esc(clashes.map(result=>result.reason).join(' '))+'</p>';
-    const unknown = results.find(result=>result.status==='unknown');
-    return unknown || !results.length ? '<p>无法判断</p>' : '';
+    return '';
   }
   function clearSessions() { selectedMail = null; selectedSessions.clear(); }
   function pageMail(delta) {
@@ -286,7 +303,8 @@
     const nav = (delta,label,name,disabled) => action('page-mail',label,delta,'aria-label="'+name+'"'+(disabled?' disabled':''));
     return '<div class="inbox-pages">'+nav(-1,'‹','上一封',inboxIndex===0)+
       '<article class="card"><h2>'+esc(mail.subject || mail.title)+'</h2>'+
-      keyInformation(mail)+posters(mail)+originalLink(mail)+conflictSummary(mail)+(choices || '<div class="row">'+controls+'</div>')+
+      keyInformation(mail)+posters(mail)+originalLink(mail)+conflictSummary(mail.series?K.upcoming(mail,now()):mail.sessions)+
+      (choices || '<div class="row">'+controls+'</div>')+
       '</article>'+nav(1,'›','下一封',inboxIndex===inbox().length-1)+'</div>';
   }
   const originalFile = mail => /^[a-z0-9-]+\.html$/i.test(mail.original_file || '')?'mail/'+mail.original_file:'';
@@ -307,16 +325,14 @@
     window.setTimeout(()=>URL.revokeObjectURL(url),60000);
     return url;
   }
-  function mini(date, selectedId, selected) {
-    if (!date) return '';
+  function mini(date, selectedId) {
     const timed = items(date).filter(item=>item.event_start);
-    if (selected?.event_start && !timed.some(item=>itemValue(item)===selectedId)) timed.push({...selected,title:'当前活动'});
     return '<h2>当日时间轴</h2><small>00:00　　06:00　　12:00　　18:00　　24:00</small><div class="mini" role="img" aria-label="'+
       esc(timed.map(item=>item.title+' '+T.formatTime(item.event_start)).join('；') || '当天无定时日程')+'">'+
       timed.map((item,i)=>{
         const start = Math.max(0,(T.toMs(item.event_start)-K.midnight(date))/60000);
         const end = item.event_end ? Math.min(1440,(T.toMs(item.event_end)-K.midnight(date))/60000) : start+15;
-        const active = item===selected || item.title==='当前活动' || itemValue(item)===selectedId;
+        const active = itemValue(item)===selectedId;
         return '<i title="'+esc(item.title+' '+T.formatTime(item.event_start))+'" aria-current="'+active+'" style="left:'+
           start/14.4+'%;width:'+Math.max(0.15,(end-start)/14.4)+'%;top:'+(5+(i%4)*17)+'px"></i>';
       }).join('')+'</div>';
@@ -326,11 +342,6 @@
     const joined = L.isJoined(mail);
     const sessions = selected ? [selected] :
       joined && mail.seriesId ? L.related(state.entries,mail).flatMap(entry=>entry.sessions) : mail.sessions;
-    const dayItem = selected || mail.sessions[0];
-    const comparisons = sessions.length ? sessions.map(item=>K.conflict(item,state.courses)) :
-      [{status:'unknown',label:'无法判断',reason:'缺少活动开始时间。'}];
-    const conflictText = comparisons.find(result=>result.status==='conflict') || comparisons.find(result=>result.status==='unknown') || comparisons[0];
-    const deadline = K.milestones(mail).find(item=>item.key===view.part);
     const task = L.operation(mail);
     const scheduled = mail.status===STATUS.SCHEDULED;
     const statusLabel = LABELS[mail.status]+(scheduled && task?' · 已'+taskType(task):'');
@@ -338,11 +349,9 @@
     return '<p><strong>'+statusLabel+'</strong></p>'+
       (mail.organizer?'<p>'+esc(mail.organizer)+'</p>':'')+
       (mail.received_at?'<p>'+esc(T.formatFull(mail.received_at))+'</p>':'')+
-      mailTiming({...mail,sessions})+(mail.application_date?'':fact('地点',mail.location)+fact('报名方式',registered[mail.registration]))+
+      mailTiming(mail,sessions)+(mail.application_date?'':fact('地点',mail.location)+fact('报名方式',registered[mail.registration]))+
       (mail.notes || []).map(note=>'<p>'+esc(note)+'</p>').join('')+
-      mini(deadline?.date || (dayItem && startDate(dayItem)),mail.id+'|'+view.part,deadline?null:dayItem)+
-      (mail.application_date?'':'<p><strong>'+conflictText.label+'</strong>'+
-        (conflictText.status==='conflict'?'：'+esc(conflictText.reason):'')+'</p>')+
+      conflictSummary(sessions)+
       (task && scheduled?action('undo-completion','改回未'+taskType(task),mail.id):
         task && mail.status===STATUS.PENDING?taskAction(mail,task):'')+
       posters(mail)+originalLink(mail)+
@@ -400,7 +409,7 @@
       '<div>'+action('use-example','使用示例截图')+'<label>上传图片<input type="file" name="timetable-file" accept="image/*"></label></div></div>'+
       (view.error?'<p role="alert">'+view.error+'</p>':'')+
       (view.rows===null?'':(view.example?'<h2>演示识别结果</h2>':
-        '<h2>课程表</h2><p>此原型只能识别示例截图，其他图片请手动填写</p>')+
+        '<h2>课程表</h2><p>仅支持识别示例截图，其他图片请手动输入。</p>')+
         '<form data-form="timetable"><table><thead><tr>'+timetableFields.map(([,label])=>'<th scope="col">'+label+'</th>').join('')+
         '<th scope="col">操作</th></tr></thead><tbody class="timetable-rows">'+view.rows.map(timetableRow).join('')+
         '</tbody></table>'+action('add-timetable-row','增加行')+' <button>替换课程表</button><p class="form-error" role="alert"></p></form>');
@@ -493,7 +502,6 @@
         action('restore','恢复',mail.id)+'</p>').join('') || '<p>暂无</p>')+
       '<h2>手动粘贴邮件（测试用）</h2><form data-form="paste">'+input('subject','主题','text')+
       '<label>匿名正文<textarea name="body" rows="5" required maxlength="12000"></textarea></label><button>本地分析</button></form>'+
-      '<h2>Gemini 适配器</h2><p>已关闭（本轮离线测试）。</p>'+
       '<h2>关于与隐私</h2>'+privacy+action('clear','清除本地资料');
   }
   const privacy = '<p>课程作业原型，非教大官方系统。</p><p>本工具不会读取真实邮箱或代你报名。资料只保存在本机浏览器。</p>';
@@ -529,7 +537,7 @@
       const entry = items(day).find(item=>item.kind==='course' && itemValue(item)===view.id+'|'+view.part);
       body = '<p>课程</p><p>'+esc(entry?span(entry):T.WD_ZH[m.weekday]+' '+m.start_time+'–'+m.end_time)+
         '</p><p>每周重复 · '+long(m.from)+'至'+long(m.through)+'</p>'+(m.location?'<p>地点：'+esc(m.location)+'</p>':'')+
-        mini(day,view.id+'|'+view.part,entry);
+        mini(day,view.id+'|'+view.part);
     } else if (view.kind==='poster') {
       title = posterNames[view.file];
       body = poster(view.file);
@@ -684,6 +692,7 @@
       case 'page-mail': pageMail(Number(value)); break;
       case 'settings': case 'my-schedule': push({kind:name}); break;
       case 'detail': case 'course':
+        if (name==='detail' && button.closest('.sidebar') && locate(findMail(id))) break;
         if (['detail','course'].includes(top()?.kind)) views.pop();
         push({kind:name,id,part}); break;
       case 'edit': push({kind:'edit',id,index:Number(part)}); break;
