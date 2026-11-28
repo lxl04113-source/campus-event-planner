@@ -253,11 +253,13 @@ def main():
             destination.write_bytes(content)
         if not destination.is_file() or destination.read_bytes() != content:
             raise ValueError(f'本地副本或图片不一致：{destination.name}')
+    demo_mail = DELIVERY / 'demo' / 'seminar-demo.eml'
     for item in DELIVERY.rglob('*'):
         if not item.is_file():
             continue
         data = item.read_bytes()
-        if item.suffix.lower() == '.eml' or hashlib.sha256(data).digest() in excluded:
+        is_original_mail = item.suffix.lower() == '.eml' and item != demo_mail
+        if is_original_mail or hashlib.sha256(data).digest() in excluded:
             raise ValueError('交付包含禁收的原件或图片')
         lowered = data.lower()
         has_recipient = any(address in lowered for address in recipient_bytes)
@@ -265,7 +267,7 @@ def main():
             has_recipient = has_recipient or contains_recipient(data.decode('utf-8'), recipients)
         if has_recipient:
             raise ValueError(f'交付文件含收件人地址：{item.name}')
-    print('核验通过：3 封 HTML、5 张内嵌图片，交付目录无原件、收件人地址和管樂團海报。')
+    print('核验通过：3 封 HTML、5 张内嵌图片。合成演示邮件通过检查，交付目录无原件、收件人地址和管樂團海报。')
 
 
 if __name__ == '__main__':

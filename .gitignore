@@ -1,8 +1,10 @@
 # 原始素材和本机旧版本
 /参考资料/真实素材_原件/
 *.eml
+!/交付/campus-event-planner/demo/seminar-demo.eml
 *.mp4
 /archive/
+/交付/小组汇报/现场演示离线备份.zip
 
 # 本机验证产物
 /.work/素材解析/

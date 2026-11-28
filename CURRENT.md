@@ -2,26 +2,22 @@
 
 ## 当前版本与打开方式
 
-v5 网页测试版，待用户验收。双击 [index.html](交付/campus-event-planner/index.html) 可在浏览器离线打开。默认演示时间是香港时间 2026 年 11 月 24 日 20:30。
+v5 网页测试版，待用户验收。默认演示时间是香港时间 2026 年 11 月 24 日 20:30。可双击本地 [index.html](交付/campus-event-planner/index.html)，或在首次部署完成后打开 [Pages 在线演示](https://lxl04113-source.github.io/campus-event-planner/)。
 
 ## 2026-11-28 小组汇报 v3 待用户验收
 
-17 页可编辑 PPT，四位讲者分别负责第 1–5 页（3:45）、第 6–10 页（4:00）、第 11–15 页（3:30）及第 16–17 页（3:45）。总排时 15:00，第 15 页参考文献不计时，现场操作分配 3:35。四处姓名留空，每页的备注与逐字稿一致。
+16 页可编辑 PPT，四位讲者分别负责第 1–5 页（3:45）、第 6–10 页（4:00）、第 11–14 页（3:30）及第 15–16 页（3:45）。总排时 15:00。第 15 页为现场操作（3:35），第 16 页致谢（0:10）。四处姓名留空，每页的备注与逐字稿一致。
 
 - [汇报 PPTX](交付/小组汇报/教大校园活动日程助手_小组汇报_v3.pptx)
 - [逐字稿 Word](交付/小组汇报/教大校园活动日程助手_小组汇报逐字稿_v3.docx) · [逐字稿 Markdown](交付/小组汇报/教大校园活动日程助手_小组汇报逐字稿_v3.md)
-- [课程指引对照](工作稿/小组汇报/指引对照.md) · [逐页设计及两轮 Gemini 审阅记录](工作稿/小组汇报/逐页设计.md) · [逐页渲染截图](.work/screenshots/小组汇报_v3)
+- [课程指引对照](工作稿/小组汇报/指引对照.md) · [原逐页设计及 Gemini 审阅记录](工作稿/小组汇报/逐页设计.md) · [现场版逐页渲染](.work/screenshots/小组汇报_v3_现场演示)
 - [v2 三件交付文件](交付/小组汇报/archive/v2) · [v2 逐页设计](工作稿/小组汇报/archive/逐页设计_v2.md) · [v1 简洁版归档](交付/小组汇报/archive/v1_简洁版)
 
 ### 现场演示准备
 
-项目内未找到公开程序地址，第 16 页预留程序链接和二维码位置。讲者 4 在 Edge InPrivate 窗口中打开[本地网页](交付/campus-event-planner/index.html)，用固定演示时钟载入示例课表，再勾选手动校对并导入[讲座演示.eml](.work/小组汇报/v3重做/讲座演示.eml)。演示信的报名链接为占位链接，切离再返回后只演示状态回填。
+讲者 4 在 Edge InPrivate 窗口打开第 15 页上的网址，在「设置 → 本地邮件」下载 `seminar-demo.eml`。保持固定演示时间，载入示例课表，勾选「测试模式（手动校对）」后导入邮件，核对活动和报名日期并确认加入日程。点「去报名」切至占位页，再切回助手点「是」，演示从「待处理」到「已安排」。[现场演示二维码](交付/小组汇报/现场演示二维码.png)
 
-新检出可在项目根目录从已有测试夹具生成同一封合成信。
-
-```powershell
-node -e "const fs=require('node:fs'); const dir='.work/小组汇报/v3重做'; fs.mkdirSync(dir,{recursive:true}); fs.writeFileSync(dir+'/讲座演示.eml',require('./交付/campus-event-planner/tests/fixtures/local-mail.js').seminar)"
-```
+离线备份在本机 `交付/小组汇报/现场演示离线备份.zip`，解压后双击 `index.html`，导入解压目录的 `demo/seminar-demo.eml`。合成样例也可在项目中取得。[讲座演示邮件](交付/campus-event-planner/demo/seminar-demo.eml)
 
 ## 2026-11-27 交互小修
 
@@ -49,7 +45,7 @@ node .work/edge-check.js
 python -X utf8 -B .work/generate-mail-html.py --check
 ```
 
-既有单元测试 38 项、邮件单元测试 12 项及 Edge 回归 24 项全部通过。已核对自动入历的详情截图。[截图目录](.work/screenshots)
+既有单元测试 38 项、邮件单元测试 12 项、Edge 回归 24 项及邮件副本核对全部通过。已在本地 `/campus-event-planner/` 子路径和解压后的 `file://` 跑通演示。[截图目录](.work/screenshots)
 
 Edge 回归需要本机 Microsoft Edge 和支持内置 WebSocket 的 Node.js。完整回归读取本地 `archive/2026-11-24_v4交互修正版/` 验证 v4 迁移，验收截图写入 `.work/screenshots/`。
 
@@ -85,6 +81,10 @@ Edge 回归需要本机 Microsoft Edge 和支持内置 WebSocket 的 Node.js。�
 
 每次改动都用 `git commit` 记录，停止向 `archive/` 复制整夹版本。
 
-GitHub 私有仓库 `https://github.com/lxl04113-source/-.git` 的 `main` 跟踪 `origin/main`。若 Codeg 注入的凭据插件卡住推送，可用 `.work/push-to-github.bat` 调用 Git Credential Manager。
+公开仓库的 `main` 跟踪 `origin/main`。Pages 工作流从 `交付/campus-event-planner/` 发布站点，排除 `tests/`。[GitHub 仓库](https://github.com/lxl04113-source/campus-event-planner)
+
+1. 启动本机代理后，双击 [.work/push-to-github.bat](.work/push-to-github.bat)，按 Git Credential Manager 弹窗登录，确认脚本显示 `Exit code: 0`。
+2. 首次部署在仓库 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**。[Pages 设置](https://github.com/lxl04113-source/campus-event-planner/settings/pages)
+3. 在 **Actions → Deploy GitHub Pages** 确认本次运行显示绿勾。若首次推送发生在配置 Pages 之前，配置后用 **Run workflow** 在 `main` 手动运行。首次发布可能需要约 10 分钟。部署后再打开在线演示。[Actions](https://github.com/lxl04113-source/campus-event-planner/actions/workflows/pages.yml)
 
 小改动由用户直接找 Codex，大方向另开 Claude 会话。Claude 只看汇报，验证由 Codex 完成。

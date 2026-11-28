@@ -499,6 +499,9 @@
       (Object.values(state.entries).filter(mail=>mail.status===STATUS.IGNORED).map(mail=>'<p>'+esc(mail.title)+' '+
         action('restore','恢复',mail.id)+'</p>').join('') || '<p>暂无</p>')+
       '<h2>本地邮件</h2>'+action('import-eml','导入 .eml')+
+      (location.protocol==='file:'
+        ? '<p>讲座演示邮件位于 <code>demo/seminar-demo.eml</code>。</p>'
+        : '<p><a href="demo/seminar-demo.eml" download>下载讲座演示邮件（.eml）</a></p>')+
       '<h2>手动粘贴邮件（测试用）</h2><form data-form="paste">'+input('subject','主题','text')+
       '<label>匿名正文<textarea name="body" rows="5" required maxlength="12000"></textarea></label><button>本地分析</button></form>'+
       '<h2>关于与隐私</h2>'+privacy+action('clear','清除本地资料');
